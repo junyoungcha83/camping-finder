@@ -209,3 +209,13 @@ body.g-dragging, body.g-dragging * { cursor: grabbing !important; user-select: n
 .rv-hint { font-size: .75rem; color: var(--sub); }
 .rv-btns { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
 .rv-ok { border: 0; background: var(--pri); color: #fff; border-radius: .55rem; padding: .5rem 1rem; font-weight: 700; }
+
+/* 캠핑장 메모 */
+.card-h .nmw { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .4rem; min-width: 0; }
+.card-h .nmw .nm { flex: none; max-width: 100%; }
+.memo-chip { border: 1px solid #f1d38a; background: #fff8e1; color: #7a5b00; border-radius: .45rem; padding: .05rem .4rem; font-size: .74rem; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memo-add { border: 1px dashed var(--line); background: none; border-radius: .45rem; padding: 0 .3rem; font-size: .8rem; opacity: .55; }
+td.nm .memo-chip { display: block; margin-top: .15rem; }
+.memo-row { display: flex; align-items: flex-start; gap: .4rem; margin-bottom: .35rem; }
+.memo-txt { flex: 1; background: #fff8e1; border: 1px solid #f1d38a; color: #5c4400; border-radius: .5rem; padding: .35rem .5rem; font-size: .88rem; white-space: pre-wrap; word-break: break-word; }
+.memo-in { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; resize: vertical; }

@@ -261,7 +261,7 @@ function actsHTML(c) {
 const hideBtn = (c) => `<button class="hide-btn${isHid(c) ? ' on' : ''}" data-hide="${c.id}">${isHid(c) ? '제외됨' : '제외'}</button>`;
 function cardHTML({ c, t }) {
   return `<div class="card">
-    <div class="card-h"><button class="nm" data-open="${c.id}">${esc(c.n)}</button>${hideBtn(c)}<button class="star${isFav(c) ? ' on' : ''}" data-fav="${c.id}" aria-label="즐겨찾기">★</button></div>
+    <div class="card-h"><div class="nmw"><button class="nm" data-open="${c.id}">${esc(c.n)}</button>${memoChip(c)}</div>${hideBtn(c)}<button class="star${isFav(c) ? ' on' : ''}" data-fav="${c.id}" aria-label="즐겨찾기">★</button></div>
     <div class="rg">${esc(c.s)} ${esc(c.g)}${c.ap ? ' · <span class="warn">위치 대략</span>' : ''}</div>
     ${c.li ? `<div class="li">${esc(c.li)}</div>` : ''}
     <div class="facts">${timeHTML(t)}${distHTML(t)}<span class="wx">${wxText(c)}</span></div>
@@ -272,7 +272,7 @@ function cardHTML({ c, t }) {
 function tableHTML(list) {
   const rows = list.map(({ c, t }) => `<tr>
     <td><button class="star${isFav(c) ? ' on' : ''}" data-fav="${c.id}" aria-label="즐겨찾기">★</button></td>
-    <td class="nm"><button data-open="${c.id}">${esc(c.n)}</button></td>
+    <td class="nm"><button data-open="${c.id}">${esc(c.n)}</button>${memoOf(c) ? memoChip(c) : ''}</td>
     <td>${esc(c.s.replace(/(특별자치도|특별자치시|특별시|광역시|통합특별시|도)$/, ''))} ${esc(c.g)}</td>
     <td>${t ? timeHTML(t) : '-'}</td><td>${t ? distHTML(t) : '-'}</td>
     <td>${wxText(c)}</td>
@@ -435,7 +435,7 @@ function openCamp(id) {
     const typesTxt = typeList(c).filter((i) => i < 6).map((i) => c.t[i] > 0 ? `${TYPES[i]} ${c.t[i]}면` : TYPES[i]).join(', ');
     const html = `
       ${c.img ? `<img class="hero" src="${esc(c.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-      <div class="sec"><div class="rg">${esc(c.s)} ${esc(c.g)}${closed(c) ? ' · <span class="warn">휴장 중</span>' : ''}</div>
+      <div class="sec"><div class="memo-row">${memoOf(c) ? `<span class="memo-txt">📝 ${esc(memoOf(c))}</span><button class="mini" data-memo="${c.id}">✏️ 메모 고치기</button>` : `<button class="mini" data-memo="${c.id}">📝 메모 넣기</button>`}</div><div class="rg">${esc(c.s)} ${esc(c.g)}${closed(c) ? ' · <span class="warn">휴장 중</span>' : ''}</div>
         ${c.li ? `<div class="li">${esc(c.li)}</div>` : ''}
         <div class="facts">${timeHTML(t)}${distHTML(t)}<span class="wx">${wxText(c)}</span></div>
         ${t2 ? `<div class="rg">${SLOTS[o].label} ${pad(SLOTS[o].h)}:00 출발이면 ${t2.none ? '길찾기 결과 없음' : (t2.real ? '' : '~') + fmtMin(t2.min) + (t2.real ? ' (예측)' : ' (추정)')}</div>` : ''}
@@ -640,9 +640,10 @@ $('btnCheckAll').onclick = async () => {
 };
 // 목록·시트 안의 버튼(복사·즐겨찾기·상세)
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-copy],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del],[data-rvedit]');
+  const el = e.target.closest('[data-copy],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del],[data-rvedit],[data-memo]');
   if (!el) return;
   if (el.dataset.rvedit != null) { e.preventDefault(); editRv(CAMPS[+el.dataset.rvedit]); }
+  else if (el.dataset.memo != null) { e.preventDefault(); editMemo(CAMPS[+el.dataset.memo]); }
   else if (el.dataset.copy != null) copy(CAMPS[+el.dataset.copy].a);
   else if (el.dataset.fav != null) {
     const c = CAMPS[+el.dataset.fav], k = favKey(c);
@@ -681,9 +682,15 @@ try { LINKS = JSON.parse(localStorage.getItem('camp-links') || '{}') || {}; } ca
 const saveLinks = () => { try { localStorage.setItem('camp-links', JSON.stringify(LINKS)); } catch {} };
 const rvFixed = (c) => !!LINKS[favKey(c)]?.rv;
 const rvOf = (c) => LINKS[favKey(c)]?.rv || c.rv || '';
-function mergeLinks(remote) {
+const memoOf = (c) => LINKS[favKey(c)]?.memo || '';
+function mergeLinks(remote) {   // 예약 주소는 at, 메모는 mat 이 나중인 쪽
   let changed = false;
-  for (const [k, v] of Object.entries(remote || {})) if (!LINKS[k] || (+v.at || 0) > (+LINKS[k].at || 0)) { LINKS[k] = v; changed = true; }
+  for (const [k, v] of Object.entries(remote || {})) {
+    const e = LINKS[k] || {};
+    if ((+v.at || 0) > (+e.at || 0)) { e.rv = v.rv ?? null; e.at = v.at; changed = true; }
+    if ((+v.mat || 0) > (+e.mat || 0)) { e.memo = v.memo ?? null; e.mat = v.mat; changed = true; }
+    LINKS[k] = e;
+  }
   if (changed) saveLinks();
   return changed;
 }
@@ -724,7 +731,7 @@ function editRv(c) {
   ov.onclick = (e) => { if (e.target === ov) close(); };
   ov.querySelector('.rv-no').onclick = close;
   ov.querySelector('.rv-test').onclick = () => { const u = val(); if (!u) { msg.textContent = '주소를 확인해 주세요'; return; } window.open(u, '_blank', 'noopener'); };
-  const put = (rv) => { LINKS[k] = { rv, at: Date.now() }; saveLinks(); close(); refreshAfterLink(c); syncLinks(); };
+  const put = (rv) => { LINKS[k] = { ...(LINKS[k] || {}), rv, at: Date.now() }; saveLinks(); close(); refreshAfterLink(c); syncLinks(); };
   ov.querySelector('.rv-ok').onclick = () => {
     const u = val();
     if (u === null || !u) { msg.textContent = '주소 형식이 맞지 않아요 (예: https://camp.example.com/reserve)'; return; }
@@ -735,6 +742,32 @@ function editRv(c) {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ov.querySelector('.rv-ok').click(); });
   setTimeout(() => { inp.focus(); inp.select(); }, 50);
 }
+
+function editMemo(c) {
+  const k = favKey(c), cur = memoOf(c);
+  const ov = document.createElement('div'); ov.className = 'rv-ov';
+  ov.innerHTML = `<div class="rv-box" role="dialog" aria-label="메모">
+    <div class="rv-head">📝 메모</div>
+    <div class="rv-name">${esc(c.n)}</div>
+    <textarea class="memo-in" rows="4" maxlength="500" placeholder="예: 3번 사이트가 그늘 좋음 / 개수대 멀다 / 11월 예약 오픈 매달 1일 10시">${esc(cur)}</textarea>
+    <div class="rv-hint">${S.token && !tokenBad ? '☁️ 다른 기기에도 같이 반영돼요' : '📱 이 기기에만 저장 (⚙︎ 토큰 넣으면 다른 기기에도 반영)'}</div>
+    <div class="rv-btns">
+      ${cur ? '<button class="ghost memo-del">메모 지우기</button>' : ''}
+      <span style="flex:1"></span>
+      <button class="ghost rv-no">취소</button><button class="rv-ok">저장</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const ta = ov.querySelector('.memo-in'), close = () => ov.remove();
+  ov.onclick = (e) => { if (e.target === ov) close(); };
+  ov.querySelector('.rv-no').onclick = close;
+  const put = (memo) => { LINKS[k] = { ...(LINKS[k] || {}), memo, mat: Date.now() }; saveLinks(); close(); refreshAfterLink(c); syncLinks(); };
+  ov.querySelector('.rv-ok').onclick = () => { const m = ta.value.trim(); if (m === cur) { close(); return; } put(m || null); toast(m ? '메모를 저장했어요' : '메모를 지웠어요'); };
+  const del = ov.querySelector('.memo-del'); if (del) del.onclick = () => { put(null); toast('메모를 지웠어요'); };
+  setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 50);
+}
+const memoChip = (c) => { const m = memoOf(c);
+  return m ? `<button class="memo-chip" data-memo="${c.id}" title="${esc(m)}">📝 ${esc(m.length > 40 ? m.slice(0, 40) + '…' : m)}</button>`
+           : `<button class="memo-add" data-memo="${c.id}" title="메모 넣기" aria-label="메모 넣기">📝</button>`; };
 
 /* ───────────── 시작 ───────────── */
 (async function start() {
