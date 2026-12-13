@@ -254,7 +254,8 @@ function actsHTML(c) {
     <button data-copy="${c.id}">📋 주소복사</button>
     <a href="${kakaoMap(c)}" target="_blank" rel="noopener">🗺️ 지도</a>
     <a href="${kakaoTo(c)}" target="_blank" rel="noopener">🧭 길찾기</a>
-    ${c.rv ? `<a href="${esc(c.rv)}" target="_blank" rel="noopener">📅 예약</a>` : c.hp ? `<a href="${esc(c.hp)}" target="_blank" rel="noopener">🏠 홈페이지</a>` : `<a href="${goCamping(c)}" target="_blank" rel="noopener">⛺ 고캠핑</a>`}
+    ${rvOf(c) ? `<a href="${esc(rvOf(c))}" target="_blank" rel="noopener">📅 예약${rvFixed(c) ? ' ✓' : ''}</a>` : c.hp ? `<a href="${esc(c.hp)}" target="_blank" rel="noopener">🏠 홈페이지</a>` : `<a href="${goCamping(c)}" target="_blank" rel="noopener">⛺ 고캠핑</a>`}
+    <button class="rv-edit" data-rvedit="${c.id}" title="예약 주소 고치기">✏️</button>
   </div>`;
 }
 const hideBtn = (c) => `<button class="hide-btn${isHid(c) ? ' on' : ''}" data-hide="${c.id}">${isHid(c) ? '제외됨' : '제외'}</button>`;
@@ -421,8 +422,9 @@ function loadDetail() {
   if (!detailP) detailP = fetch('data/detail.json').then((r) => r.json()).then((j) => { DETAIL = j; }).catch(() => { detailP = null; });
   return detailP;
 }
+let lastCampId = -1;
 function openCamp(id) {
-  const c = CAMPS[id];
+  const c = CAMPS[id]; lastCampId = id;
   const paint = () => {
     const t = trip(c), o = S.slot === 'fri' ? 'sat' : 'fri', t2 = trip(c, o);
     const sizes = (c.z || []).map(([w, h, q]) => `${w}×${h}m${q ? ` ${q}면` : ''}`).join(', ');
@@ -442,7 +444,7 @@ function openCamp(id) {
       <dl class="info">
         <dt>주소</dt><dd class="addr-row"><span>${esc(c.a) || '-'}${c.ap ? ' <span class="warn">(지도 위치는 읍·면 단위 대략)</span>' : ''}</span><button class="mini" data-copy="${c.id}">복사</button></dd>
         ${row('전화', c.tel ? `${esc(c.tel)} <a class="mini" href="tel:${esc(c.tel.replace(/[^0-9+]/g, ''))}">전화</a>` : '')}
-        ${row('예약', c.rv || c.rc ? [esc(c.rc || ''), link(c.rv, '예약 페이지 ›')].filter(Boolean).join(' · ') : '')}
+        <dt>예약</dt><dd class="addr-row"><span>${[esc(c.rc || ''), link(rvOf(c), rvFixed(c) ? '예약 페이지(고친 주소) ›' : '예약 페이지 ›')].filter(Boolean).join(' · ') || '<span class="rg">예약 주소 없음</span>'}</span><button class="mini" data-rvedit="${c.id}">✏️ 주소 고치기</button></dd>
         ${row('홈페이지', link(c.hp, c.hp?.replace(/^https?:\/\//, '')))}
         <dt>유형</dt><dd>${typesTxt || '자료에 미기재'}${c.bq ? ' · 🍖바베큐 언급' : ''}</dd>
         ${row('운영', [c.op, c.od].filter(Boolean).map(esc).join(' · ') + (D.hvof ? ` · 휴장 ${esc(D.hvof)}${c.cl && !closed(c) ? ' (기간 지남 — 고캠핑에 휴장으로 남아 있음)' : ''}` : ''))}
@@ -601,7 +603,7 @@ function openSettings() {
         if (r.status === 401) tokenBad = true;
       } catch { msg.textContent = '❌ 서버에 연결하지 못했어요'; }
       resetView(); render();
-      if (!tokenBad) gearSyncNow(); // 준비물 동기화도 같은 토큰
+      if (!tokenBad) { gearSyncNow(); syncLinks(); } // 준비물·예약 주소 동기화도 같은 토큰
     };
   });
 }
@@ -638,9 +640,10 @@ $('btnCheckAll').onclick = async () => {
 };
 // 목록·시트 안의 버튼(복사·즐겨찾기·상세)
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-copy],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del]');
+  const el = e.target.closest('[data-copy],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del],[data-rvedit]');
   if (!el) return;
-  if (el.dataset.copy != null) copy(CAMPS[+el.dataset.copy].a);
+  if (el.dataset.rvedit != null) { e.preventDefault(); editRv(CAMPS[+el.dataset.rvedit]); }
+  else if (el.dataset.copy != null) copy(CAMPS[+el.dataset.copy].a);
   else if (el.dataset.fav != null) {
     const c = CAMPS[+el.dataset.fav], k = favKey(c);
     if (S.favs[k]) delete S.favs[k]; else S.favs[k] = 1;
@@ -670,6 +673,69 @@ function setHidden(k, on) {
 }
 let renderBehind = false; // 시트가 열려 있는 동안 바뀐 목록은 시트를 닫을 때 다시 그린다
 
+/* ───────────── 예약 주소 고치기 ─────────────
+   막혔거나 잘못된 예약 주소를 사용자가 고친다. 캠핑장 키(favKey) → { rv: 주소|null(원래대로), at: 고친 시각 }
+   이 기기 localStorage 'camp-links' + 토큰이 있으면 camping-api /api/links 로 기기 간 동기화(캠핑장마다 나중에 고친 쪽이 이김) */
+let LINKS = {};
+try { LINKS = JSON.parse(localStorage.getItem('camp-links') || '{}') || {}; } catch {}
+const saveLinks = () => { try { localStorage.setItem('camp-links', JSON.stringify(LINKS)); } catch {} };
+const rvFixed = (c) => !!LINKS[favKey(c)]?.rv;
+const rvOf = (c) => LINKS[favKey(c)]?.rv || c.rv || '';
+function mergeLinks(remote) {
+  let changed = false;
+  for (const [k, v] of Object.entries(remote || {})) if (!LINKS[k] || (+v.at || 0) > (+LINKS[k].at || 0)) { LINKS[k] = v; changed = true; }
+  if (changed) saveLinks();
+  return changed;
+}
+async function syncLinks() {
+  if (!S.token || tokenBad) return false;
+  try {
+    const r = await fetch(API + '/api/links', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-App-Token': S.token }, body: JSON.stringify({ links: LINKS }) });
+    if (!r.ok) return false;
+    const j = await r.json();
+    if (mergeLinks(j.links)) { mapSig = ''; if (!sheetOpen) render(); else renderBehind = true; }
+    return true;
+  } catch { return false; }
+}
+function refreshAfterLink(c) {
+  if (sheetOpen && lastCampId === c.id) openCamp(c.id);
+  if (!sheetOpen) render(); else renderBehind = true;
+}
+function editRv(c) {
+  const k = favKey(c), curFix = LINKS[k]?.rv || '';
+  const ov = document.createElement('div'); ov.className = 'rv-ov';
+  ov.innerHTML = `<div class="rv-box" role="dialog" aria-label="예약 주소 고치기">
+    <div class="rv-head">✏️ 예약 주소 고치기</div>
+    <div class="rv-name">${esc(c.n)}</div>
+    <div class="rv-orig">원래 주소: ${c.rv ? `<a href="${esc(c.rv)}" target="_blank" rel="noopener">${esc(c.rv)}</a>` : '<span class="rg">자료에 없음</span>'}</div>
+    <label class="field">고친 주소<input class="rv-in" type="url" inputmode="url" placeholder="https://… 예약 페이지 주소" value="${esc(curFix || c.rv || '')}"></label>
+    <div class="rv-msg"></div>
+    <div class="rv-hint">${S.token && !tokenBad ? '☁️ 다른 기기에도 같이 반영돼요' : '📱 이 기기에만 저장 (⚙︎ 토큰 넣으면 다른 기기에도 반영)'}</div>
+    <div class="rv-btns">
+      <button class="ghost rv-test">열어보기</button>
+      ${curFix ? '<button class="ghost rv-reset">원래 주소로</button>' : ''}
+      <span style="flex:1"></span>
+      <button class="ghost rv-no">취소</button><button class="rv-ok">저장</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const inp = ov.querySelector('.rv-in'), msg = ov.querySelector('.rv-msg');
+  const close = () => ov.remove();
+  const val = () => { let u = inp.value.trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; try { return u ? new URL(u).href : ''; } catch { return null; } };
+  ov.onclick = (e) => { if (e.target === ov) close(); };
+  ov.querySelector('.rv-no').onclick = close;
+  ov.querySelector('.rv-test').onclick = () => { const u = val(); if (!u) { msg.textContent = '주소를 확인해 주세요'; return; } window.open(u, '_blank', 'noopener'); };
+  const put = (rv) => { LINKS[k] = { rv, at: Date.now() }; saveLinks(); close(); refreshAfterLink(c); syncLinks(); };
+  ov.querySelector('.rv-ok').onclick = () => {
+    const u = val();
+    if (u === null || !u) { msg.textContent = '주소 형식이 맞지 않아요 (예: https://camp.example.com/reserve)'; return; }
+    if (u === c.rv) { if (curFix) put(null); else close(); toast('원래 주소와 같아요'); return; }
+    put(u); toast('예약 주소를 고쳤어요');
+  };
+  const rs = ov.querySelector('.rv-reset'); if (rs) rs.onclick = () => { put(null); toast('원래 예약 주소로 되돌렸어요'); };
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ov.querySelector('.rv-ok').click(); });
+  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+}
+
 /* ───────────── 시작 ───────────── */
 (async function start() {
   const r = await fetch('data/camps.json');
@@ -687,6 +753,7 @@ let renderBehind = false; // 시트가 열려 있는 동안 바뀐 목록은 시
       $('mapMsg').textContent = '지도를 불러오지 못했어요 — 📋 목록 탭을 이용하세요';
     });
   if (!S.origin) setTimeout(openOrigin, 300);
+  syncLinks();   // 다른 기기에서 고친 예약 주소 받기
 })();
 
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

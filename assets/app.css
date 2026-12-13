@@ -196,3 +196,16 @@ body.g-dragging, body.g-dragging * { cursor: grabbing !important; user-select: n
 .tbl.gear tr.g-div td { padding: .5rem 0 .3rem; background: #fff; border-bottom: 0; }
 .tbl.gear tr.g-div span { display: block; border-top: 4px solid #222; padding-top: .2rem; text-align: center; font-size: .72rem; font-weight: 700; color: #222; }
 .gear-sync { font-size: .76rem; color: var(--sub); padding: .35rem .8rem 0; }
+
+/* 예약 주소 고치기 */
+.acts .rv-edit { flex: 0 0 auto; padding: .32rem .45rem; }
+.rv-ov { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.rv-box { background: #fff; border-radius: .9rem; width: min(30rem, 100%); padding: 1rem; display: flex; flex-direction: column; gap: .5rem; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.rv-head { font-weight: 800; color: var(--pri); }
+.rv-name { font-weight: 700; }
+.rv-orig { font-size: .8rem; color: var(--sub); word-break: break-all; }
+.rv-box .field input { width: 100%; box-sizing: border-box; font-size: 1rem; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; }
+.rv-msg { color: var(--warn); font-size: .8rem; min-height: 1em; }
+.rv-hint { font-size: .75rem; color: var(--sub); }
+.rv-btns { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+.rv-ok { border: 0; background: var(--pri); color: #fff; border-radius: .55rem; padding: .5rem 1rem; font-weight: 700; }

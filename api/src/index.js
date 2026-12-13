@@ -7,6 +7,8 @@
 //  GET  /api/gear              준비물 목록 { items, rev } (없으면 { items:null, rev:0 })
 //  PUT  /api/gear              { items } 저장 → { rev }  (나중에 저장한 쪽이 이김)
 //  GET|PUT|DELETE /api/gear/img/<id>   준비물 사진(JPEG, 최대 5MB)
+//  GET  /api/links             고친 예약 주소 { links:{ 캠핑장키:{rv,at} } }
+//  PUT  /api/links             { links } 합치기(캠핑장마다 나중에 고친 쪽 at 이 이김) → 합친 전체 { links }
 //  GET  /api/health
 //
 // Secrets:  KAKAO_REST_KEY (카카오 개발자 REST API 키 — 주유비교앱과 같은 키)
@@ -137,6 +139,30 @@ async function gear(req, url, env, c) {
   return json({ error: 'not_found' }, 404, c);
 }
 
+// 예약 주소 고치기 — 막혔거나 잘못된 예약 주소를 사용자가 고친 것. 기기들이 같은 주소를 본다.
+async function links(req, env, c) {
+  if (!env.GEAR) return json({ error: 'no_bucket' }, 500, c);
+  const KEY = 'links/links.json';
+  const cur = await env.GEAR.get(KEY).then((o) => (o ? o.json() : { links: {} })).catch(() => ({ links: {} }));
+  const all = cur.links && typeof cur.links === 'object' ? cur.links : {};
+  if (req.method === 'GET') return json({ links: all }, 200, c);
+  if (req.method === 'PUT') {
+    const b = await req.json().catch(() => null);
+    if (!b || typeof b.links !== 'object' || !b.links) return json({ error: 'bad_request' }, 400, c);
+    let n = 0;
+    for (const [k, v] of Object.entries(b.links)) {
+      if (++n > 3000) break;
+      const key = String(k).slice(0, 300), at = +v?.at || 0;
+      const rv = v?.rv == null ? null : String(v.rv).slice(0, 1000);
+      if (rv !== null && !/^https?:\/\//i.test(rv)) continue;
+      if (!all[key] || at > (+all[key].at || 0)) all[key] = { rv, at };
+    }
+    await env.GEAR.put(KEY, JSON.stringify({ links: all }), { httpMetadata: { contentType: 'application/json' } });
+    return json({ links: all }, 200, c);
+  }
+  return json({ error: 'not_found' }, 404, c);
+}
+
 export default {
   async fetch(req, env) {
     const c = cors(req);
@@ -149,6 +175,7 @@ export default {
       if (url.pathname === '/api/times' && req.method === 'POST') return await times(req, env, c);
       if (url.pathname === '/api/gocamping' && req.method === 'GET') return await gocamping(url, env, c);
       if (url.pathname.startsWith('/api/gear')) return await gear(req, url, env, c);
+      if (url.pathname === '/api/links') return await links(req, env, c);
       return json({ error: 'not_found' }, 404, c);
     } catch (e) {
       return json({ error: 'server', detail: String(e).slice(0, 200) }, 500, c);
