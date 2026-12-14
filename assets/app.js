@@ -254,7 +254,7 @@ function actsHTML(c) {
     <button data-copy="${c.id}">📋 주소복사</button>
     <a href="${kakaoMap(c)}" target="_blank" rel="noopener">🗺️ 지도</a>
     <a href="${kakaoTo(c)}" target="_blank" rel="noopener">🧭 길찾기</a>
-    ${rvOf(c) ? `<a href="${esc(rvOf(c))}" target="_blank" rel="noopener">📅 예약${rvFixed(c) ? ' ✓' : ''}</a>` : c.hp ? `<a href="${esc(c.hp)}" target="_blank" rel="noopener">🏠 홈페이지</a>` : `<a href="${goCamping(c)}" target="_blank" rel="noopener">⛺ 고캠핑</a>`}
+    ${rvOf(c) ? `<a href="${esc(rvOf(c))}" target="_blank" rel="noopener" data-win>📅 예약${rvFixed(c) ? ' ✓' : ''}</a>` : c.hp ? `<a href="${esc(c.hp)}" target="_blank" rel="noopener" data-win>🏠 홈페이지</a>` : `<a href="${goCamping(c)}" target="_blank" rel="noopener">⛺ 고캠핑</a>`}
     <button class="rv-edit" data-rvedit="${c.id}" title="예약 주소 고치기">✏️</button>
   </div>`;
 }
@@ -430,7 +430,7 @@ function openCamp(id) {
     const sizes = (c.z || []).map(([w, h, q]) => `${w}×${h}m${q ? ` ${q}면` : ''}`).join(', ');
     const env = [...envOf(c)];
     const D = DETAIL?.[c.id] || {};
-    const link = (u, label) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : '';
+    const link = (u, label) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener" data-win>${esc(label)}</a>` : '';
     const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
     const typesTxt = typeList(c).filter((i) => i < 6).map((i) => c.t[i] > 0 ? `${TYPES[i]} ${c.t[i]}면` : TYPES[i]).join(', ');
     const html = `
@@ -638,6 +638,16 @@ $('btnCheckAll').onclick = async () => {
   }
   btn.disabled = false; render();
 };
+// 예약·홈페이지 링크는 새 크롬 창으로 연다(컴퓨터). 폰은 창 개념이 없어 새 탭 그대로.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-win]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  if (matchMedia('(pointer: coarse)').matches) return;
+  const w = Math.min(1280, screen.availWidth - 40), h = Math.min(960, screen.availHeight - 40);
+  const left = (screen.availLeft || 0) + Math.round((screen.availWidth - w) / 2), top = (screen.availTop || 0) + Math.round((screen.availHeight - h) / 2);
+  const win = window.open(a.href, '_blank', `popup,width=${w},height=${h},left=${left},top=${top}`);
+  if (win) { try { win.opener = null; } catch (_) {} e.preventDefault(); } // 팝업이 막히면 기본(새 탭)으로
+}, true);
 // 목록·시트 안의 버튼(복사·즐겨찾기·상세)
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-copy],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del],[data-rvedit],[data-memo]');
@@ -714,7 +724,7 @@ function editRv(c) {
   ov.innerHTML = `<div class="rv-box" role="dialog" aria-label="예약 주소 고치기">
     <div class="rv-head">✏️ 예약 주소 고치기</div>
     <div class="rv-name">${esc(c.n)}</div>
-    <div class="rv-orig">원래 주소: ${c.rv ? `<a href="${esc(c.rv)}" target="_blank" rel="noopener">${esc(c.rv)}</a>` : '<span class="rg">자료에 없음</span>'}</div>
+    <div class="rv-orig">원래 주소: ${c.rv ? `<a href="${esc(c.rv)}" target="_blank" rel="noopener" data-win>${esc(c.rv)}</a>` : '<span class="rg">자료에 없음</span>'}</div>
     <label class="field">고친 주소<input class="rv-in" type="url" inputmode="url" placeholder="https://… 예약 페이지 주소" value="${esc(curFix || c.rv || '')}"></label>
     <div class="rv-msg"></div>
     <div class="rv-hint">${S.token && !tokenBad ? '☁️ 다른 기기에도 같이 반영돼요' : '📱 이 기기에만 저장 (⚙︎ 토큰 넣으면 다른 기기에도 반영)'}</div>
