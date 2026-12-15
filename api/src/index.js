@@ -7,8 +7,8 @@
 //  GET  /api/gear              준비물 목록 { items, rev } (없으면 { items:null, rev:0 })
 //  PUT  /api/gear              { items } 저장 → { rev }  (나중에 저장한 쪽이 이김)
 //  GET|PUT|DELETE /api/gear/img/<id>   준비물 사진(JPEG, 최대 5MB)
-//  GET  /api/links             캠핑장별 고친 예약 주소·메모 { links:{ 캠핑장키:{rv,at,memo,mat} } }
-//  PUT  /api/links             { links } 합치기(예약 주소는 at, 메모는 mat 이 나중인 쪽이 이김) → 합친 전체 { links }
+//  GET  /api/links             캠핑장별 고친 예약 주소·메모·즐겨찾기·체크·제외 { links:{ 캠핑장키:{rv,at,memo,mat,fv,fat,ck,cat,hd,hat} } }
+//  PUT  /api/links             { links } 합치기(항목마다 시각 at·mat·fat·cat·hat 이 나중인 쪽이 이김) → 합친 전체 { links }
 //  GET  /api/health
 //
 // Secrets:  KAKAO_REST_KEY (카카오 개발자 REST API 키 — 주유비교앱과 같은 키)
@@ -151,7 +151,7 @@ async function links(req, env, c) {
     if (!b || typeof b.links !== 'object' || !b.links) return json({ error: 'bad_request' }, 400, c);
     let n = 0;
     for (const [k, v] of Object.entries(b.links)) {
-      if (++n > 3000) break;
+      if (++n > 10000) break;
       const key = String(k).slice(0, 300), e = { ...(all[key] || {}) };
       const at = +v?.at || 0, mat = +v?.mat || 0;
       if (at && at > (+e.at || 0)) {
@@ -159,6 +159,10 @@ async function links(req, env, c) {
         if (rv === null || /^https?:\/\//i.test(rv)) { e.rv = rv; e.at = at; }
       }
       if (mat && mat > (+e.mat || 0)) { e.memo = v.memo == null ? null : String(v.memo).slice(0, 1000); e.mat = mat; }
+      for (const [on, t] of [['fv', 'fat'], ['ck', 'cat'], ['hd', 'hat']]) {
+        const ts = +v?.[t] || 0;
+        if (ts && ts > (+e[t] || 0)) { e[on] = v[on] ? 1 : 0; e[t] = ts; }
+      }
       if (Object.keys(e).length) all[key] = e;
     }
     await env.GEAR.put(KEY, JSON.stringify({ links: all }), { httpMetadata: { contentType: 'application/json' } });

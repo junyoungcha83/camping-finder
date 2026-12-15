@@ -575,7 +575,7 @@ function openHidden() {
        <div class="sheet-foot"><button id="hAll">모두 해제</button></div>`
     : '<div class="sec"><p class="note">제외한 곳이 없어요. 목록의 카드·표나 상세 화면에서 ‘제외’를 누르면 여기에 모여요.</p></div>', (b) => {
     const all = b.querySelector('#hAll');
-    if (all) all.onclick = () => { if (!confirm(`제외한 ${keys.length}곳을 모두 해제할까요?`)) return; S.hides = {}; save(); mapSig = ''; openHidden(); render(); toast('모두 해제했어요'); };
+    if (all) all.onclick = () => { if (!confirm(`제외한 ${keys.length}곳을 모두 해제할까요?`)) return; keys.forEach((k) => setMark('hides', k, false)); mapSig = ''; openHidden(); render(); toast('모두 해제했어요'); };
   });
 }
 
@@ -585,10 +585,10 @@ function openSettings() {
     <div class="sec"><h4>실제 이동시간 (카카오 미래 운행 길찾기)</h4>
       <label class="field">API 토큰<input id="sTok" type="password" value="${esc(S.token)}" placeholder="camp로 시작하는 토큰" autocomplete="off"></label>
       <button class="btn" id="sSave">저장·연결 확인</button> <span id="sMsg" class="note"></span>
-      <p class="note">토큰이 없으면 직선거리로 추정한 시간만 보여요. 토큰은 이 기기에만 저장됩니다.<br>🎒 준비물 목록·사진도 이 토큰으로 기기끼리 동기화돼요(같은 토큰을 넣은 폰·태블릿이 같은 목록을 봐요).</p></div>
+      <p class="note">토큰이 없으면 직선거리로 추정한 시간만 보여요. 토큰은 이 기기에만 저장됩니다.<br>☁️ 다른 폰에서도 같은 토큰을 넣으면 즐겨찾기·체크·제외·메모·고친 예약 주소와 🎒 준비물(사진 포함)이 똑같이 보여요. 앱을 열거나 다시 돌아올 때 맞춰집니다.</p></div>
     <div class="sec"><h4>제외한 캠핑장</h4>
       <button class="btn" id="sHid">🚫 제외 목록 보기 (${hidCount()}곳)</button>
-      <p class="note">제외한 곳은 해제할 때까지 지도·목록·검색에 나오지 않아요. 이 기기에만 저장됩니다.</p></div>
+      <p class="note">제외한 곳은 해제할 때까지 지도·목록·검색에 나오지 않아요. 토큰을 넣은 기기끼리는 같이 반영됩니다.</p></div>
     <div class="sec"><h4>이동시간 계산 방식</h4>
       <p class="note">① 기준점→캠핑장 직선거리로 시간을 추정해 후보를 고릅니다(금 15:00 ≈ 35분 + 직선 1km당 0.88분, 토 10:00 ≈ 38분 + 0.92분 — 서울·대전·부산 출발 실제 예측 298건으로 맞춘 식, 80%가 ±17% 안).<br>
       ② 목록에 보이는 곳부터 카카오내비의 그 날짜·시각 출발 예측 소요시간으로 바꿉니다(‘예측’ 표시). 예측이 제한을 넘으면 목록에서 빠집니다.<br>
@@ -607,7 +607,10 @@ function openSettings() {
         if (r.status === 401) tokenBad = true;
       } catch { msg.textContent = '❌ 서버에 연결하지 못했어요'; }
       resetView(); render();
-      if (!tokenBad) { gearSyncNow(); syncLinks(); } // 준비물·예약 주소 동기화도 같은 토큰
+      if (S.token && !tokenBad) { // 준비물·표시·메모·예약 주소 동기화도 같은 토큰
+        gearSyncNow();
+        if (msg.textContent.startsWith('✅')) msg.textContent = await syncLinks() ? '✅ 연결됨 · 다른 기기와 맞췄어요' : '⚠️ 연결됐지만 동기화에 실패했어요';
+      }
     };
   });
 }
@@ -661,8 +664,7 @@ document.addEventListener('click', (e) => {
   else if (el.dataset.copy != null) copy(CAMPS[+el.dataset.copy].a);
   else if (el.dataset.fav != null) {
     const c = CAMPS[+el.dataset.fav], k = favKey(c);
-    if (S.favs[k]) delete S.favs[k]; else S.favs[k] = 1;
-    save();
+    setMark('favs', k, !S.favs[k]);
     document.querySelectorAll(`[data-fav="${c.id}"]`).forEach((s) => s.classList.toggle('on', !!S.favs[k]));
     toast(S.favs[k] ? '즐겨찾기에 추가했어요' : '즐겨찾기에서 뺐어요');
     if (S.tab !== 'list') { mapSig = ''; if (!sheetOpen) render(); }
@@ -674,16 +676,14 @@ document.addEventListener('click', (e) => {
   else if (el.dataset.saved != null) setOrigin(S.saved[+el.dataset.saved]);
   else if (el.dataset.chk != null) {
     const c = CAMPS[+el.dataset.chk], k = favKey(c);
-    if (S.checks[k]) delete S.checks[k]; else S.checks[k] = Date.now();
-    save();
+    setMark('checks', k, !S.checks[k]);
     document.querySelectorAll(`[data-chk="${c.id}"]`).forEach((b) => { b.classList.toggle('on', isChk(c)); b.setAttribute('aria-checked', isChk(c)); });
   }
   else if (el.dataset.del != null) { S.saved.splice(+el.dataset.del, 1); save(); openOrigin(); } // 열린 시트 내용만 바꾼다
 });
 
 function setHidden(k, on) {
-  if (on) S.hides[k] = Date.now(); else delete S.hides[k];
-  save(); mapSig = '';
+  setMark('hides', k, on); mapSig = '';
   const name = k.split('|')[0];
   toast(on ? `‘${name}’ 제외했어요` : `‘${name}’ 다시 보여요`, { label: '되돌리기', fn: () => setHidden(k, !on) });
   document.querySelectorAll('#sheetBody .hide-btn.big').forEach((el) => {
@@ -709,15 +709,40 @@ function mergeLinks(remote) {   // 예약 주소는 at, 메모는 mat 이 나중
     const e = LINKS[k] || {};
     if ((+v.at || 0) > (+e.at || 0)) { e.rv = v.rv ?? null; e.at = v.at; changed = true; }
     if ((+v.mat || 0) > (+e.mat || 0)) { e.memo = v.memo ?? null; e.mat = v.mat; changed = true; }
+    for (const [map, on, at] of MARKS) if ((+v[at] || 0) > (+e[at] || 0)) {
+      e[on] = v[on] ? 1 : 0; e[at] = v[at]; changed = true;
+      if (e[on]) S[map][k] = e[at]; else delete S[map][k];
+    }
     LINKS[k] = e;
   }
-  if (changed) saveLinks();
+  if (changed) { saveLinks(); save(); }
   return changed;
 }
+/* 즐겨찾기·체크·제외도 같은 기록에 싣는다: [S 안의 이름, 켜짐(1|0), 바꾼 시각]. 끈 것도 0 으로 남겨야 다른 기기에서 꺼진다. */
+const MARKS = [['favs', 'fv', 'fat'], ['checks', 'ck', 'cat'], ['hides', 'hd', 'hat']];
+for (const [map, on, at] of MARKS) for (const [k, t] of Object.entries(S[map])) // 동기화 전부터 있던 표시 — 처음 맞출 때 합쳐진다
+  if (!LINKS[k]?.[at]) LINKS[k] = { ...(LINKS[k] || {}), [on]: 1, [at]: +t || 1 };
+saveLinks();
+function setMark(map, k, on) {
+  const [, f, at] = MARKS.find((m) => m[0] === map), e = LINKS[k] || {};
+  const now = Math.max(Date.now(), (+e[at] || 0) + 1); // 다른 기기 시계가 빨라도 방금 누른 것이 이기게
+  LINKS[k] = { ...e, [f]: on ? 1 : 0, [at]: now };
+  if (on) S[map][k] = now; else delete S[map][k];
+  saveLinks(); save(); syncSoon();
+}
+let linkT = 0, lastLinkSync = 0;
+function syncSoon() { clearTimeout(linkT); linkT = setTimeout(syncLinks, 800); } // 연달아 누르면 한 번에
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { if (linkT) syncLinks(); }
+  else if (Date.now() - lastLinkSync > 5000) syncLinks();
+});
+addEventListener('online', () => syncLinks());
 async function syncLinks() {
+  clearTimeout(linkT); linkT = 0; lastLinkSync = Date.now();
   if (!S.token || tokenBad) return false;
   try {
     const r = await fetch(API + '/api/links', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-App-Token': S.token }, body: JSON.stringify({ links: LINKS }) });
+    if (r.status === 401) tokenBad = true;
     if (!r.ok) return false;
     const j = await r.json();
     if (mergeLinks(j.links)) { mapSig = ''; if (!sheetOpen) render(); else renderBehind = true; }
@@ -806,7 +831,7 @@ const memoChip = (c) => { const m = memoOf(c);
       $('mapMsg').textContent = '지도를 불러오지 못했어요 — 📋 목록 탭을 이용하세요';
     });
   if (!S.origin) setTimeout(openOrigin, 300);
-  syncLinks();   // 다른 기기에서 고친 예약 주소 받기
+  syncLinks();   // 다른 기기에서 바꾼 표시·메모·예약 주소 받기
 })();
 
 if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
