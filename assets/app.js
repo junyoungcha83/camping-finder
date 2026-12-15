@@ -36,6 +36,7 @@ const nice = (s) => s.replace('마트.편의점', '마트·편의점').replace('
 const DEF = {
   origin: null, saved: [], slot: 'fri', limit: 120, sort: 'time', view: 'card', tab: 'map', token: '',
   f: { types: [], fac: [], env: [], lct: [], pet: 0, sido: [], braz: false, open: false }, favs: {},
+  checks: {}, // 이름 앞 체크 { favKey: 체크한 시각 } — 표시만 하고 검색·정렬에는 영향 없음
   hides: {}, // 제외한 곳 { favKey: 제외한 시각 } — 해제 전까지 지도·목록·검색에 안 나온다(즐겨찾기 탭은 예외)
 };
 let S = load();
@@ -95,6 +96,7 @@ function inLimit(t) {
 /* ───────────── 필터 ───────────── */
 const favKey = (c) => c.n + '|' + c.a;
 const isFav = (c) => !!S.favs[favKey(c)];
+const isChk = (c) => !!S.checks[favKey(c)];
 const isHid = (c) => !!S.hides[favKey(c)];
 const hidCount = () => Object.keys(S.hides).length;
 const norm = (s) => s.replace(/\s+/g, '').toLowerCase();
@@ -259,9 +261,10 @@ function actsHTML(c) {
   </div>`;
 }
 const hideBtn = (c) => `<button class="hide-btn${isHid(c) ? ' on' : ''}" data-hide="${c.id}">${isHid(c) ? '제외됨' : '제외'}</button>`;
+const chkBtn = (c) => `<button class="ck${isChk(c) ? ' on' : ''}" data-chk="${c.id}" role="checkbox" aria-checked="${isChk(c)}" aria-label="${esc(c.n)} 체크"></button>`;
 function cardHTML({ c, t }) {
   return `<div class="card">
-    <div class="card-h"><div class="nmw"><button class="nm" data-open="${c.id}">${esc(c.n)}</button>${memoChip(c)}</div>${hideBtn(c)}<button class="star${isFav(c) ? ' on' : ''}" data-fav="${c.id}" aria-label="즐겨찾기">★</button></div>
+    <div class="card-h">${chkBtn(c)}<div class="nmw"><button class="nm" data-open="${c.id}">${esc(c.n)}</button>${memoChip(c)}</div>${hideBtn(c)}<button class="star${isFav(c) ? ' on' : ''}" data-fav="${c.id}" aria-label="즐겨찾기">★</button></div>
     <div class="rg">${esc(c.s)} ${esc(c.g)}${c.ap ? ' · <span class="warn">위치 대략</span>' : ''}</div>
     ${c.li ? `<div class="li">${esc(c.li)}</div>` : ''}
     <div class="facts">${timeHTML(t)}${distHTML(t)}<span class="wx">${wxText(c)}</span></div>
@@ -272,6 +275,7 @@ function cardHTML({ c, t }) {
 function tableHTML(list) {
   const rows = list.map(({ c, t }) => `<tr>
     <td><button class="star${isFav(c) ? ' on' : ''}" data-fav="${c.id}" aria-label="즐겨찾기">★</button></td>
+    <td class="ck-td">${chkBtn(c)}</td>
     <td class="nm"><button data-open="${c.id}">${esc(c.n)}</button>${memoOf(c) ? memoChip(c) : ''}</td>
     <td>${esc(c.s.replace(/(특별자치도|특별자치시|특별시|광역시|통합특별시|도)$/, ''))} ${esc(c.g)}</td>
     <td>${t ? timeHTML(t) : '-'}</td><td>${t ? distHTML(t) : '-'}</td>
@@ -281,7 +285,7 @@ function tableHTML(list) {
     <td><button class="mini" data-copy="${c.id}">복사</button></td>
     <td>${hideBtn(c)}</td>
   </tr>`).join('');
-  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>★</th><th>이름</th><th>지역</th><th>이동시간</th><th>거리</th><th>날씨</th><th>유형</th><th>반려견</th><th>주소</th><th>제외</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>★</th><th class="ck-td">✓</th><th>이름</th><th>지역</th><th>이동시간</th><th>거리</th><th>날씨</th><th>유형</th><th>반려견</th><th>주소</th><th>제외</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 let renderQueued = false;
@@ -650,7 +654,7 @@ document.addEventListener('click', (e) => {
 }, true);
 // 목록·시트 안의 버튼(복사·즐겨찾기·상세)
 document.addEventListener('click', (e) => {
-  const el = e.target.closest('[data-copy],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del],[data-rvedit],[data-memo]');
+  const el = e.target.closest('[data-copy],[data-chk],[data-fav],[data-hide],[data-unhide],[data-open],[data-saved],[data-del],[data-rvedit],[data-memo]');
   if (!el) return;
   if (el.dataset.rvedit != null) { e.preventDefault(); editRv(CAMPS[+el.dataset.rvedit]); }
   else if (el.dataset.memo != null) { e.preventDefault(); editMemo(CAMPS[+el.dataset.memo]); }
@@ -668,6 +672,12 @@ document.addEventListener('click', (e) => {
   } else if (el.dataset.unhide != null) { setHidden(el.dataset.unhide, false); openHidden(); }
   else if (el.dataset.open != null) openCamp(+el.dataset.open);
   else if (el.dataset.saved != null) setOrigin(S.saved[+el.dataset.saved]);
+  else if (el.dataset.chk != null) {
+    const c = CAMPS[+el.dataset.chk], k = favKey(c);
+    if (S.checks[k]) delete S.checks[k]; else S.checks[k] = Date.now();
+    save();
+    document.querySelectorAll(`[data-chk="${c.id}"]`).forEach((b) => { b.classList.toggle('on', isChk(c)); b.setAttribute('aria-checked', isChk(c)); });
+  }
   else if (el.dataset.del != null) { S.saved.splice(+el.dataset.del, 1); save(); openOrigin(); } // 열린 시트 내용만 바꾼다
 });
 

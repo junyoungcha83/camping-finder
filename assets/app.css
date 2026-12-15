@@ -219,3 +219,10 @@ td.nm .memo-chip { display: block; margin-top: .15rem; }
 .memo-row { display: flex; align-items: flex-start; gap: .4rem; margin-bottom: .35rem; }
 .memo-txt { flex: 1; background: #fff8e1; border: 1px solid #f1d38a; color: #5c4400; border-radius: .5rem; padding: .35rem .5rem; font-size: .88rem; white-space: pre-wrap; word-break: break-word; }
 .memo-in { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; resize: vertical; }
+
+/* 이름 앞 체크 — 표시 전용 */
+.ck { flex: none; position: relative; width: 1.35rem; height: 1.35rem; padding: 0; border: 2px solid #b4bdb4; border-radius: .35rem; background: #fff; color: #fff; font-size: .95rem; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+.ck::before { content: ''; position: absolute; inset: -.45rem -.3rem; } /* 손가락으로 누르기 쉽게 */
+.ck.on { background: var(--pri); border-color: var(--pri); }
+.ck.on::after { content: '✓'; }
+.tbl .ck-td { padding-right: .1rem; }
