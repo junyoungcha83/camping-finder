@@ -642,22 +642,10 @@ $('btnCheckAll').onclick = async () => {
   }
   btn.disabled = false; render();
 };
-// 예약·홈페이지 링크는 앱 밖의 크롬으로 연다.
-// 안드로이드 설치 앱: 그냥 열면 앱 위에 덮이므로 intent 주소로 크롬 앱을 직접 띄운다(크롬이 없으면 원래 주소로).
-const inAndroidApp = () => /Android/i.test(navigator.userAgent) && !matchMedia('(display-mode: browser)').matches;
-function chromeIntent(url) {
-  const m = /^(https?):\/\/(.+)$/i.exec(url);
-  return m && `intent://${m[2]}#Intent;scheme=${m[1].toLowerCase()};action=android.intent.action.VIEW;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
-}
-// 컴퓨터: 새 크롬 창(팝업 창). 그 밖의 폰 브라우저: 새 탭 그대로.
+// 예약·홈페이지 링크는 새 크롬 창으로 연다(컴퓨터). 폰은 새 탭 그대로 — 크롬으로 설치한 앱은 intent 로 크롬을 불러도 크롬이 자기 자신으로 보고 앱 안에서 연다.
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-win]');
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  if (inAndroidApp()) {
-    const u = chromeIntent(a.href);
-    if (u) { e.preventDefault(); location.href = u; }
-    return;
-  }
   if (matchMedia('(pointer: coarse)').matches) return;
   const w = Math.min(1280, screen.availWidth - 40), h = Math.min(960, screen.availHeight - 40);
   const left = (screen.availLeft || 0) + Math.round((screen.availWidth - w) / 2), top = (screen.availTop || 0) + Math.round((screen.availHeight - h) / 2);
@@ -762,7 +750,7 @@ function editRv(c) {
   const val = () => { let u = inp.value.trim(); if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u; try { return u ? new URL(u).href : ''; } catch { return null; } };
   ov.onclick = (e) => { if (e.target === ov) close(); };
   ov.querySelector('.rv-no').onclick = close;
-  ov.querySelector('.rv-test').onclick = () => { const u = val(); if (!u) { msg.textContent = '주소를 확인해 주세요'; return; } const i = inAndroidApp() && chromeIntent(u); if (i) location.href = i; else window.open(u, '_blank', 'noopener'); };
+  ov.querySelector('.rv-test').onclick = () => { const u = val(); if (!u) { msg.textContent = '주소를 확인해 주세요'; return; } window.open(u, '_blank', 'noopener'); };
   const put = (rv) => { LINKS[k] = { ...(LINKS[k] || {}), rv, at: Date.now() }; saveLinks(); close(); refreshAfterLink(c); syncLinks(); };
   ov.querySelector('.rv-ok').onclick = () => {
     const u = val();
